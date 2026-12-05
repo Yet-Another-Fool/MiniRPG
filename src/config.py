@@ -5,8 +5,6 @@ EXPECTED_DELTA                      = (1 / FPS)
 
 # assets
 ASSETS_PATH                         = 'assets_finaux'
-ASSETS_SIZES                        = {}
-# dictionnaire pour l'instant non utilisé, pourrait servir plus tard à assigner une taille à chaque asset
 
 # cartes
 MAP_CSV_FILES_PATH                  = f'{ASSETS_PATH}/cartes'
@@ -22,7 +20,7 @@ TILE_SIZE                           = 64
 ADDED_SAFETY_TILES                  = 1
 # number of additional tiles rendered in each direction to avoid voids (when the player moves its camera)
 # i don't even know why i made this variable, any value besides 1 will cause bugs and won't make any sense...
-RENDER_HITBOXES                     = True
+RENDER_HITBOXES                     = False
 
 # minimap rendering (currently, can also be considered part of 'world rendering')
 MINIMAP_FORMATS                     = [(1, H/W), (1, 1), (1, 0.7)]
@@ -87,8 +85,6 @@ ADDITIVE_FRICTION                   = 0.25 / EXPECTED_DELTA
 MULTIPLICATIVE_FRICTION             = 0.95
 # TODO: the math for 'MULTIPLICATIVE_FRICTION' is wrong, 
 # because if for example expected delta is 16 and delta is 32, then MULTIPLICATIVE_FRICTION = (0.95/16)*32 = 1.90, which will accelerate entities infinitely.
-COLLIDERS_REAL_SIZE                 = True
-'''This variable is temporary. If set to True, the colliders and their assets will be of their 'original size'. If not, they will be of the TILE_SIZE size.'''
 
 # temporary
 GLOBAL_SIZE_FACTOR                  = 1

@@ -2,7 +2,7 @@ import pygame
 import math
 from config import EXPECTED_DELTA, TILE_SIZE, ENTITIES_AND_COLLIDERS_STATS, HITBOXES_COEFF, MAX_ACCELERATION
 from assets_loader import assets
-from typing import Literal
+from typing import Self
 from .game import Game
 from utils import clamp
 
@@ -13,7 +13,7 @@ class Collider:
 
         self.position: pygame.Vector2 = pygame.Vector2(starting_position[0], starting_position[1])
         self.position_on_screen: pygame.Vector2 = self.position # temporary (and wrong until .calc_position_on_screen() is called)
-        
+
         self.surface_position_on_screen: pygame.Vector2 = self.position # temporary (and wrong until .calc_position_on_screen() is called)
         # we need this variable because the position of the collider, its surface and its hitbox can be 3 different things
 
@@ -34,7 +34,7 @@ class Collider:
             self.hitbox_on_screen = stats['hitbox']
             self.surface_size: tuple[int, int] = assets.get(self.asset_filepath).get_size()
         else:
-            self.asset_size: tuple[int, int] = assets.get(self.asset_filepath).get_bounding_rect()[2:]
+            self.asset_size: list[int] = assets.get(self.asset_filepath).get_bounding_rect()[2:]
             # TODO: just replace by a rect, no ?
             self.surface_size: tuple[int, int] = assets.get(self.asset_filepath).get_size()
             self.hitbox_on_screen = pygame.Rect(
@@ -66,16 +66,16 @@ class Collider:
         # i hope i didnt explain too badly :)
 
     def calc_position_on_screen(self, offset_x, offset_y):
-        self.position_on_screen = (self.position[0] * TILE_SIZE + offset_x, self.position[1] * TILE_SIZE + offset_y)
-        self.surface_position_on_screen = (self.position_on_screen[0] + self.surface_position_decalage_x, self.position_on_screen[1] + self.surface_position_decalage_y
+        self.position_on_screen = pygame.Vector2(self.position[0] * TILE_SIZE + offset_x, self.position[1] * TILE_SIZE + offset_y)
+        self.surface_position_on_screen = pygame.Vector2(self.position_on_screen[0] + self.surface_position_decalage_x, self.position_on_screen[1] + self.surface_position_decalage_y
                 )
 
         if self.hitbox_on_screen == None:
             return
         
         self.hitbox_on_screen = pygame.Rect(
-            self.position_on_screen[0] + self.hitbox_decalage_x, 
-            self.position_on_screen[1] + self.hitbox_decalage_y, 
+            self.position_on_screen.x + self.hitbox_decalage_x, 
+            self.position_on_screen.y + self.hitbox_decalage_y, 
             self.hitbox_on_screen[2], 
             self.hitbox_on_screen[3]
         )
@@ -89,15 +89,15 @@ class Collider:
             return False
         return self.hitbox_on_screen.colliderect(other.hitbox_on_screen)
 
-    def calc_position(self, other: 'Collider | Entity'):
+    def calc_position(self, other: 'Collider'):
     #def calc_distance(self, other):
         '''This function returns the distance IN BLOCKS between two Collider (or Entity).'''
-        return math.sqrt((other.position[0] - self.position[0]) ** 2 + (other.position[1] - self.position[1]) ** 2)
+        return math.sqrt((other.position.x - self.position.x) ** 2 + (other.position.y - self.position.y) ** 2)
 
-    def calc_distance_squared(self, other):
+    def calc_distance_squared(self, other: 'Collider'):
         '''This function returns the distance IN BLOCKS and SQUARED between two Collider (or Entity).
         It is faster than .calc_distance() because it avoids using math.sqrt().'''
-        return (other.position[0] - self.position[0]) ** 2 + (other.position[1] - self.position[1]) ** 2
+        return (other.position.x - self.position.x) ** 2 + (other.position.y - self.position.y) ** 2
 
 class Entity(Collider):
     def __init__(self, name: str, asset_filepath: str, starting_position: tuple[int | float, int | float], x_interval: tuple[int, int], y_interval: tuple[int, int]):
@@ -112,7 +112,6 @@ class Entity(Collider):
         self.speed: int | float = 1
         self.max_speed: int | float = self.speed * MAX_ACCELERATION
 
-        self.position_vector: pygame.Vector2 = pygame.Vector2(self.position[0], self.position[1])
         self.velocity_vector: pygame.Vector2 = pygame.Vector2(0, 0)
 
         self.load_entity_stats()
@@ -130,20 +129,21 @@ class Entity(Collider):
     def get_skin(self):
         return self.asset_filepath
     
-    def compute_animation(self):
-        pass
+    def compute_animation(self) -> Self:
+        pass # TODO:
+        return self
 
-    def compute_acceleration(self, acceleration: list[int | float]):
+    def compute_acceleration(self, acceleration: list[int | float]) -> Self:
         acceleration_direction = pygame.Vector2(acceleration[0], acceleration[1])
-        acceleration_direction.project
         if acceleration_direction.length_squared() > 0:
             acceleration_direction = acceleration_direction.normalize()
 
-        acceleration_vector: pygame.Vector2 = acceleration_direction * self.speed
+        acceleration_vector = acceleration_direction * self.speed
 
         self.velocity_vector += acceleration_vector
         if self.velocity_vector.length_squared() > 0:
             self.velocity_vector = self.velocity_vector.clamp_magnitude(self.max_speed)
+        return self
         
     def apply_additive_friction(self, friction, delta):
         if self.velocity_vector.x > 0:
@@ -164,7 +164,7 @@ class Entity(Collider):
             if self.velocity_vector.y > 0:
                 self.velocity_vector.y = 0  
 
-    def apply_multiplicative_friction(self, friction, delta):
+    def apply_multiplicative_friction(self, friction, delta) -> Self:
         minimum_precision = 10
         # changes the required speed value to start applying friction (the speed needs to be higher than 1/(10**precision)) 
         # higher values = harder to start moving (because friction applied earlier)
@@ -199,6 +199,7 @@ class Entity(Collider):
         #     self.velocity_vector.x, self.velocity_vector.y = 0, 0
         
         # TODO: do not round the velocity to avoid bugs, only round it when we use it or when we print it
+        return self
 
     def apply_movement(self, delta: float, others: list[Collider], offset_x: int, offset_y: int):
         precision = 2 # because we don't need enormous floats
@@ -226,7 +227,7 @@ class Entity(Collider):
 
         # TODO: how to do when a collision is found but the speed of an entity is too fast ? because there will be a gap. how to remove this gap, how to move the two Collider/Entity as close as possible ?
 
-    def apply_movement_v2(self, delta: float, others: list[Collider], offset_x: int, offset_y: int): # needs '.compute_acceleration()' te be called beforehand
+    def apply_movement_v2(self, delta: float, others: list[Collider], offset_x: int, offset_y: int) -> Self: # needs '.compute_acceleration()' te be called beforehand
         # maybe try using https://research.ncl.ac.uk/game/mastersdegree/gametechnologies/physicstutorials/4collisiondetection/Physics%20-%20Collision%20Detection.pdf
         # or https://courses.cs.duke.edu/spring08/cps124/notes/13_collisions/collision_detection.pdf
         # or just this https://www.youtube.com/watch?v=dn0hUgsok9M
@@ -246,7 +247,7 @@ class Entity(Collider):
         _apply(future_pos)
         
         if self.hitbox_on_screen == None:
-            return
+            return self
         
         # surface_travelled = pygame.Rect(current_pos.x, current_pos.y, (future_pos.x - current_pos.x) + self.surface_size[0], (future_pos.y - current_pos.y) + self.surface_size[0])
         # surface_travelled_on_screen = pygame.Rect(
@@ -262,30 +263,7 @@ class Entity(Collider):
             if other.hitbox_on_screen == None:
                 continue
             
-            # if surface_travelled_on_screen.colliderect(other.hitbox_on_screen):
-            # self_hitbox_in_tiles = (self.hitbox_on_screen.width / TILE_SIZE, self.hitbox_on_screen.height / TILE_SIZE)
             if self.check_collision(other):
-                # other_hitbox_in_tiles = (other.hitbox_on_screen.width / TILE_SIZE, other.hitbox_on_screen.height / TILE_SIZE)
-
-                # # X-collision
-                # if movement.x > 0:
-                #     # movement.x = other.position.x - current_pos.x - self_hitbox_in_tiles[0]
-                #     movement.x = (other.hitbox_on_screen.x - self.hitbox_on_screen.x - self.hitbox_on_screen.width) / (TILE_SIZE)
-                # elif movement.x < 0:
-                #     # movement.x = other.position.x - current_pos.x + other_hitbox_in_tiles[0]
-                #     movement.x = (other.hitbox_on_screen.x - self.hitbox_on_screen.x + other.hitbox_on_screen.width) / (TILE_SIZE)
-
-                # # Y-collision
-                # if movement.y > 0:
-                #     # movement.y = other.position.y - current_pos.y + other_hitbox_in_tiles[1]
-                #     movement.y = (other.hitbox_on_screen.y - self.hitbox_on_screen.y - self.hitbox_on_screen.height) / (TILE_SIZE)
-                # elif movement.y < 0:
-                #     # movement.y = other.position.y - current_pos.y - self_hitbox_in_tiles[1]
-                #     movement.y = (other.hitbox_on_screen.y - self.hitbox_on_screen.y + other.hitbox_on_screen.height) / (TILE_SIZE)
-
-                # future_pos = pygame.Vector2(clamp(round(current_pos.x + movement.x, precision), self.min_x, self.max_x), clamp(round(current_pos.y + movement.y, precision), self.min_y, self.max_y))
-                # _apply(future_pos)
-
                 overlap_x = min(self.hitbox_on_screen.x + self.hitbox_on_screen.width, other.hitbox_on_screen.x + other.hitbox_on_screen.width) - max(self.hitbox_on_screen.x, other.hitbox_on_screen.x)
                 overlap_y = min(self.hitbox_on_screen.y + self.hitbox_on_screen.height, other.hitbox_on_screen.y + other.hitbox_on_screen.height) - max(self.hitbox_on_screen.y, other.hitbox_on_screen.y)
 
@@ -302,13 +280,14 @@ class Entity(Collider):
                         normal.y = 1
 
                 result = movement.dot(normal)
-                if result < 0:
+                if result < 0: # meaning that the entity goes towards the collider 
                     projection = result * normal
                     movement -= projection
 
                 future_pos = pygame.Vector2(clamp(round(current_pos.x + movement.x, precision), self.min_x, self.max_x), clamp(round(current_pos.y + movement.y, precision), self.min_y, self.max_y))
                 _apply(future_pos)
 
+                # return # do we stop or not ?
 
                 # TODO: the big problem is that we need to make the difference bewteen position and position on screen, 
                 # and currently we're trying to change the position but 'hitbox' doesnt exists (only 'hitbox_on_screen')
@@ -316,7 +295,9 @@ class Entity(Collider):
                 
                 # TODO: we also really need to find a better way than the position in tiles and the position in pixels, because sometimes I dont know which one I should use :/
 
-                # return # do we stop or not ?
+                # TODO: it seems like the component (either dx or dy) of the vector is completly removed instead of reduced.
+                # for example, if we move with a vector of (2, 2), and we're at (0, 0), and a wall is at (1, 0), we want the vector to become (1, 2), not (0, 2).
+        return self
 
     def attack(self, other):
         pass

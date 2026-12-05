@@ -2,8 +2,9 @@ import pygame
 from config import W, H, FPS, EXPECTED_DELTA, MAP_GROUND_FILE_PATH, MAP_DECORS_FILE_PATH, MAP_OBJECTS_PATH
 
 
-class Game:
+class Game: # type: ignore
     pass
+# TODO: maybe find another way to import Game without falling into endless recursion ?
 
 
 from .world import World
@@ -53,7 +54,7 @@ class Game:
             self.playing = False
             return
 
-        acceleration = [0, 0]
+        acceleration: list[int | float] = [0, 0]
         if keys[pygame.K_d]:
             acceleration[0] += 1
         if keys[pygame.K_q]:

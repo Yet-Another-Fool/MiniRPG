@@ -115,15 +115,18 @@ Chaque TODO à 3 états :
 * make the player, and please don't mess up.
 > player made, but there are are lots of things to improve and to add.
 > currently, the player is just rendered and can move (the camera has been centered on the player), and it has basic animations and collision.
-34. #### [ ] TODO #34:
+34. #### [?] TODO #34:
 * fix camera and player movement by using pythagorean theorem maybe ?
-35. #### [ ] TODO #35:
+> player movement fixed, and the camera is linked to it, so i guess it's fixed too
+35. #### [?] TODO #35:
 * optimize the `.render_prio()` method (in `rendering.py`).
+> huuuuh i guess it works since it now works with a range instead of computing which tiles are under the player
 36. #### [ ] TODO #36:
 * improve the player (add features + fix the current ones : optimize, simplify...) (use values from `config.py` instead of local variables, for example).
 * we need to add a real hitbox, an inventory, an UI, other stats, etc.
-37. #### [ ] TODO #37;
+37. #### [?] TODO #37:
 * problème : les objets montrés en priorités peuvent passer au-dessus d'autres objets quand le joueur s'approche (parce qu'ils sont redessinés). comment faire ?
+> i made the range way bigger, so it shouldnt be visible anymore, right :) ?
 38. #### [?] TODO #38:
 * lots of changes to make, i think we need to turn every object into a `Collider`.
 * we also need to make an `EntityHandler`. The `World` class will store the colliders (or maybe a new `ColliderHandler` class ?), the `EntityHandler` the entities.
@@ -140,6 +143,11 @@ Chaque TODO à 3 états :
 * maybe reorganize variables in `config.py`
 43. #### [ ] TODO #43:
 * pour la direction de l'asset du joueur, peut-être comparer dx et dy et utiliser le + élevé en priorité (plutot que juste dy)
+44. #### [ ] TODO #44:
+* if there are multiple collisions at the same time, it may be possible that an entity can go trough a collider.
+* we need to either find a way to prevent this or find a way to move away overlaping colliders.
+45. #### [ ] TODO #45:
+* maybe instead of detecting which objects are under the player (with `render_prio_v2()`), we can just render every collider and entity in order instead of doing both separately ?
 
 <br>
 <br>

@@ -1,34 +1,42 @@
-import pygame
 import csv
+from typing import Literal
+
+from utils import FilePath, Position
 from .collider_and_entity import Collider, Entity
 from .player import Player
-from config import TILE_SIZE, PLAYER_SKINS_PATH, PLAYER_STARTING_POSITION, ADDITIVE_FRICTION, MULTIPLICATIVE_FRICTION, COLLIDERS_REAL_SIZE
+from config import TILE_SIZE, PLAYER_SKINS_PATH, PLAYER_STARTING_POSITION, MULTIPLICATIVE_FRICTION
 from assets_loader import assets
 from task import Task
 from .game import Game
 
-type Position = tuple[int, int]
-type Filepath = str
+
+type Level = Literal['ground', 'decors', 'objects']
+
 
 class World:
     def __init__(self, game: Game, ground_filepath: str, decors_filepath: str, objects_filepath: str):
         self.game = game
 
-        self.filepaths = {
+        self.filepaths: dict[Level, FilePath] = {
             'ground': ground_filepath,
             'decors': decors_filepath,
             'objects': objects_filepath,
         }
 
-        self.world_storage = {
-            'ground': [],       # list[list[str]]
-            'decors': {},       # dict[tuple, str]
-            'objects': {},      # dict[tuple, str]
+        self.world_storage: dict[Level, dict[Position, FilePath]] = {
+            'ground': {},       
+            'decors': {},       
+            'objects': {}, 
         }
         '''This dict is only useful to render things. Basically, it only contains positions (tuples) and filepaths (str), which are used in Rendering.'''
+        # TODO: just fix this and evrything related to it (for example in rendering)
 
-        self.blocks_size: tuple[int, int] = (-1, -1) # computed with World.load_ground()
-        '''The size of the map, in blocks, in this format : (horizontal_size, vertical_size).'''
+        self.blocks_intervals: tuple[tuple[int, int], tuple[int, int]] = ((0, 0), (0, 0))
+        '''The intervals of the map, in blocks, in this format : ((min_x, max_x), (min_y, max_y)).
+        Needs to be computed with '.self.load_things('ground')' followed by '.calculate_world_intervals_and_size().'''
+        self.blocks_size: tuple[int, int] = (0, 0)
+        '''The size of the map, in blocks, in this format : (x, y).
+        Needs to be computed with '.self.load_things('ground')' followed by '.calculate_world_intervals_and_size().'''
 
         self.colliders: dict[str, Collider] = {}
         '''Each key is an id (a collider name/type and its number), each value a Collider.'''
@@ -44,55 +52,54 @@ class World:
         self.load_things('ground')
         self.load_things('decors')
         self.load_things('objects')
-        self.blocks_size = (len(self.world_storage['ground'][0]), len(self.world_storage['ground']))
+
+        self.calculate_world_intervals_and_size()
 
         self.load_colliders()
         self.load_entities()
 
-    def load_things(self, filepath_name: str, storage_name: str | None = None):
+    def calculate_world_intervals_and_size(self):
+        mini_x, maxi_x = float("inf"), float("-inf")
+        mini_y, maxi_y = float("inf"), float("-inf")
+
+        for key in self.world_storage['ground'].keys():
+            if key[0] < mini_x:
+                mini_x = key[0]
+            if key[0] > maxi_x:
+                maxi_x = key[0]
+
+            if key[1] < mini_y:
+                mini_y = key[1]
+            if key[1] > maxi_y:
+                maxi_y = key[1]
+
+        self.blocks_intervals = ((mini_x, maxi_x), (mini_y, maxi_y)) # type: ignore
+        self.blocks_size = (
+            self.blocks_intervals[0][1] - self.blocks_intervals[0][0] + 1,
+            self.blocks_intervals[1][1] - self.blocks_intervals[1][0] + 1,
+            )
+
+    def load_things(self, filepath_name: Level, storage_name: Level | None = None):
         filepath = self.filepaths[filepath_name]
         if storage_name == None:
             storage_name = filepath_name
-        where_to_store = self.world_storage[storage_name]
-
-        if type(where_to_store) == list:
-            def store_element(storage: list, pos, element):
-                '''
-                This version of the function is for a list.
-                - If the row (pos[1]) doesn't exist, a new row will be added.
-                - If the element's index (pos[0] doesn't exist, it will be added to the last row.
-                - But if the row and the element's index are within the list, the element will replace the value that is currently at this position. 
-                '''
-                if pos[1] < 0 or pos[1] >= len(storage):
-                    storage.append([])
-                if pos[0] < 0 or pos[0] >= len(storage[pos[1]]):
-                    storage[-1].append(element)
-                storage[pos[1]][pos[0]] = element
-        elif type(where_to_store) == dict:
-            def store_element(storage: dict, pos, element):
-                '''
-                This version of the function is for a dict. 
-                - It only needs to set "pos" as the key and "element" as the value.
-                '''
-                storage[pos] = element
 
         filenames = []
         with open(filepath, 'r') as f:
             for iy, ligne in enumerate(csv.reader(f)):
                 for ix, element in enumerate(ligne):
                     if len(element) > 1:
-                        store_element(where_to_store, (ix, iy), element)
+                        self.world_storage[storage_name][(ix, iy)] = element
                         if element not in filenames:
                             filenames.append(element)
 
-        if not COLLIDERS_REAL_SIZE:
-            assets.load_multiple_assets(filenames, (TILE_SIZE, TILE_SIZE), f'{filepath_name} assets')
-        else:
-            assets.load_multiple_original_assets(filenames, f'{filepath_name} assets')
+        assets.load_multiple_assets(filenames, f'{filepath_name} assets')
+
 
     def load_colliders(self):
         index = 0
         total = len(self.world_storage['objects'])
+        assert isinstance(self.world_storage['objects'], dict)
         for position, name in self.world_storage['objects'].items():
             collider = Collider(name, name, position)
             self.add_collider(name, collider)
@@ -100,14 +107,15 @@ class World:
             index += 1
 
     def load_entities(self): # TODO (linked to the SavesHandler maybe ? or just a dict of entities in config.py ?)
+        x_interval, y_interval = (self.blocks_intervals[0][0], self.blocks_intervals[0][1] - 1), (self.blocks_intervals[1][0], self.blocks_intervals[1][1] - 1)
+        # TODO: find out why i need the '-1' (without it, the entities can go out of the map)
         entities_to_load = [ # temporary
-            {'name':'player', 'asset_filepath':f'{PLAYER_SKINS_PATH}personnage sud 00', 'starting_position':PLAYER_STARTING_POSITION, 'x_interval':(0, self.blocks_size[0] - 1), 'y_interval':(0, self.blocks_size[1] - 1)},
-            {'name':'player', 'asset_filepath':f'{PLAYER_SKINS_PATH}personnage sud 00', 'starting_position':(0, 0), 'x_interval':(0, self.blocks_size[0] - 1), 'y_interval':(0, self.blocks_size[1] - 1)},
-            {'name':'player', 'asset_filepath':f'{PLAYER_SKINS_PATH}personnage sud 00', 'starting_position':(200, 0), 'x_interval':(0, self.blocks_size[0] - 1), 'y_interval':(0, self.blocks_size[1] - 1)},
-            {'name':'player', 'asset_filepath':f'{PLAYER_SKINS_PATH}personnage sud 00', 'starting_position':(0, 190), 'x_interval':(0, self.blocks_size[0] - 1), 'y_interval':(0, self.blocks_size[1] - 1)},
-            {'name':'player', 'asset_filepath':f'{PLAYER_SKINS_PATH}personnage sud 00', 'starting_position':(200, 190), 'x_interval':(0, self.blocks_size[0] - 1), 'y_interval':(0, self.blocks_size[1] - 1)},
+            {'name':'player', 'asset_filepath':f'{PLAYER_SKINS_PATH}personnage sud 00', 'starting_position':PLAYER_STARTING_POSITION, 'x_interval':x_interval, 'y_interval':y_interval},
+            {'name':'player', 'asset_filepath':f'{PLAYER_SKINS_PATH}personnage sud 00', 'starting_position':(x_interval[0], y_interval[0]), 'x_interval':x_interval, 'y_interval':y_interval},
+            {'name':'player', 'asset_filepath':f'{PLAYER_SKINS_PATH}personnage sud 00', 'starting_position':(x_interval[1], y_interval[0]), 'x_interval':x_interval, 'y_interval':y_interval},
+            {'name':'player', 'asset_filepath':f'{PLAYER_SKINS_PATH}personnage sud 00', 'starting_position':(x_interval[0], y_interval[1]), 'x_interval':x_interval, 'y_interval':y_interval},
+            {'name':'player', 'asset_filepath':f'{PLAYER_SKINS_PATH}personnage sud 00', 'starting_position':(x_interval[1], y_interval[1]), 'x_interval':x_interval, 'y_interval':y_interval},
         ]
-        # TODO: je ne sais pas pourquoi il faut le '-1' pour les intervalles, mais sans lui l'entité peut sortir de la map. le but serait de trouver pourquoi, et comment le fix.
 
         total = len(entities_to_load)
         for index, entity_dict in enumerate(entities_to_load):
@@ -163,7 +171,7 @@ class World:
                 entity.calc_position_on_screen(self.game.rendering.offset_x, self.game.rendering.offset_y)
                 self.loaded_entities[id] = entity
 
-    def compute_movements(self, delta: int):
+    def compute_movements(self, delta: int | float):
         self.compute_loaded_colliders()
         self.compute_loaded_entities()        
 
@@ -176,13 +184,11 @@ class World:
                 collisions_list.append(value)
             # to only keep the hitboxes to check in a list (no need for a dict)
 
-            #self.entities[id].apply_movement(delta, collisions_list, self.game.rendering.offset_x, self.game.rendering.offset_y)
-            self.entities[id].apply_movement_v2(delta, collisions_list, self.game.rendering.offset_x, self.game.rendering.offset_y)
-            #self.entities[id].apply_additive_friction(ADDITIVE_FRICTION, self.game.delta)
-            self.entities[id].apply_multiplicative_friction(MULTIPLICATIVE_FRICTION, self.game.delta)
-            self.entities[id].compute_animation()
-            #self.entities[id].print_velocity()
-            self.loaded_entities[id] = self.entities[id] # pour update à la fois dans 'loaded_entities' et 'entities'
+            # pour update à la fois dans 'loaded_entities' et 'entities'
+            self.loaded_entities[id] = self.entities[id] \
+                .apply_movement_v2(delta, collisions_list, self.game.rendering.offset_x, self.game.rendering.offset_y) \
+                .apply_multiplicative_friction(MULTIPLICATIVE_FRICTION, self.game.delta) \
+                .compute_animation() 
             # parce que sinon bugs :/
             # >> exemple : entity_1 bouge de (0, 1) en (1, 1). entity_2 bouge de (1, 0) en (1, 1). 
             # >>           si on update pas entity_1 dans loaded_entities, entity_2 pourra aussi aller en (1, 1).
